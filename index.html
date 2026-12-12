@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AQUAGUARD // Flood Barrier Min-Cut Simulation</title>
+  <style>
+    :root {
+      --bg: #050811;
+      --panel: rgba(13, 19, 33, 0.85);
+      --panel-solid: #0d1321;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --water: #38bdf8;
+      --water-glow: rgba(56, 189, 248, 0.45);
+      --danger: #f43f5e;
+      --danger-glow: rgba(244, 63, 94, 0.4);
+      --safe: #10b981;
+      --safe-glow: rgba(16, 185, 129, 0.4);
+      --amber: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Command Bar */
+    header {
+      height: 60px;
+      padding: 0 24px;
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+      color: #031525;
+      box-shadow: 0 0 20px var(--water-glow);
+    }
+
+    .brand h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .brand span {
+      font-size: 11px;
+      color: var(--muted);
+      display: block;
+      margin-top: 1px;
+    }
+
+    .presets {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text);
+    }
+
+    .btn-flood {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      color: #fff;
+      padding: 11px 14px;
+      box-shadow: 0 4px 18px rgba(14, 165, 233, 0.3);
+      flex: 1;
+    }
+
+    .btn-flood:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 22px rgba(14, 165, 233, 0.45);
+    }
+
+    .btn-solve {
+      background: linear-gradient(135deg, #e11d48, #f43f5e);
+      color: #fff;
+      padding: 11px 14px;
+      box-shadow: 0 4px 18px rgba(244, 63, 94, 0.3);
+      flex: 1;
+    }
+
+    .btn-solve:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 22px rgba(244, 63, 94, 0.45);
+    }
+
+    .btn-solve:disabled,
+    .btn-flood:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Main Layout */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      overflow: hidden;
+    }
+
+    aside {
+      background: var(--panel-solid);
+      border-right: 1px solid var(--border);
+      padding: 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .section-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .sim-controls {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+    }
+
+    .status-pill.flooding {
+      background: rgba(244, 63, 94, 0.12);
+      border-color: rgba(244, 63, 94, 0.35);
+      color: #fda4af;
+    }
+
+    .status-pill.protected {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .flooding .pulse-dot {
+      background: var(--danger);
+      box-shadow: 0 0 10px var(--danger);
+      animation: pulse 1s infinite;
+    }
+
+    .protected .pulse-dot {
+      background: var(--safe);
+      box-shadow: 0 0 10px var(--safe);
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.4); opacity: 0.6; }
+    }
+
+    .row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    input[type="number"],
+    textarea {
+      width: 100%;
+      background: #060913;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    input[type="number"]:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--water);
+    }
+
+    textarea {
+      min-height: 125px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .metric {
+      background: #060913;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+
+    .metric-label {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .metric-val {
+      font-size: 20px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: var(--water);
+    }
+
+    .cut-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .cut-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 10px;
+      background: rgba(244, 63, 94, 0.08);
+      border: 1px solid rgba(244, 63, 94, 0.25);
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .cut-item .cost {
+      color: #fda4af;
+      font-weight: 700;
+    }
+
+    /* Simulation Viewport */
+    .viewport {
+      position: relative;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.06) 0%, transparent 65%),
+        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 40px 40px, 40px 40px;
+      overflow: hidden;
+    }
+
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .hud-banner {
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-legend {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      gap: 16px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+
+    .node-group {
+      cursor: grab;
+    }
+
+    .node-group:active {
+      cursor: grabbing;
+    }
+
+    .error-box {
+      background: rgba(244, 63, 94, 0.12);
+      border: 1px solid rgba(244, 63, 94, 0.4);
+      color: #fda4af;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      display: none;
+    }
+
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 440px;
+        overflow-y: auto;
+      }
+      body {
+        height: auto;
+        overflow: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-icon">AQ</div>
+      <div>
+        <h1>AquaGuard // Flood Simulation</h1>
+        <span>Edmonds-Karp Max-Flow Min-Cut Engine (Case Study No. 70)</span>
+      </div>
+    </div>
+    <div class="presets">
+      <button class="btn-ghost" onclick="loadPreset('default')">Default 6-Node</button>
+      <button class="btn-ghost" onclick="loadPreset('diamond')">Diamond Bottleneck</button>
+      <button class="btn-ghost" onclick="loadPreset('parallel')">Parallel Channels</button>
+    </div>
+  </header>
+
+  <main>
+    <aside>
+      <div class="card">
+        <div class="section-label">Simulation Control</div>
+        <div class="sim-controls">
+          <button class="btn-flood" id="btnFlood" onclick="startFloodSimulation()">1. Simulate Flood</button>
+          <button class="btn-solve" id="btnSolve" onclick="deployBarriers()">2. Deploy Barriers</button>
+        </div>
+        <div class="status-pill" id="statusPill">
+          <span id="statusText">Ready — Click "Simulate Flood"</span>
+          <span class="pulse-dot"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-label">Telemetry &amp; Solution</div>
+        <div class="metrics-grid">
+          <div class="metric">
+            <div class="metric-label">Min Barrier Cost</div>
+            <div class="metric-val" id="minCostVal">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Barriers Needed</div>
+            <div class="metric-val" id="barrierCountVal" style="color: var(--danger);">—</div>
+          </div>
+        </div>
+        <ul class="cut-list" id="cutList"></ul>
+      </div>
+
+      <div class="card">
+        <div class="section-label">Network Parameters</div>
+        <div class="row-3" style="margin-bottom: 10px;">
+          <div>
+            <label for="nodeCount">Nodes (N)</label>
+            <input type="number" id="nodeCount" min="2" max="20" value="6" />
+          </div>
+          <div>
+            <label for="sourceNode">River (Src)</label>
+            <input type="number" id="sourceNode" min="0" value="0" />
+          </div>
+          <div>
+            <label for="sinkNode">Zone (Sink)</label>
+            <input type="number" id="sinkNode" min="0" value="5" />
+          </div>
+        </div>
+        <label for="edgesInput">Flood Routes (&lt;from&gt; &lt;to&gt; &lt;cost&gt;)</label>
+        <textarea id="edgesInput" spellcheck="false"></textarea>
+        <div id="errorBox" class="error-box" style="margin-top: 8px;"></div>
+        <button class="btn-ghost" style="width: 100%; margin-top: 10px;" onclick="applyNetwork()">Apply Network Changes</button>
+      </div>
+    </aside>
+
+    <section class="viewport">
+      <div class="hud-top">
+        <div class="hud-banner" id="hudPhase">Phase: Standby</div>
+        <div class="hud-banner">Drag any node to reposition</div>
+      </div>
+
+      <svg id="graphSvg">
+        <defs>
+          <filter id="glow-water" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <marker id="arrow-dim" viewBox="0 0 10 10" refX="26" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+          </marker>
+          <marker id="arrow-water" viewBox="0 0 10 10" refX="26" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+          </marker>
+          <marker id="arrow-cut" viewBox="0 0 10 10" refX="26" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" />
+          </marker>
+        </defs>
+        <g id="edgesLayer"></g>
+        <g id="particlesLayer"></g>
+        <g id="barriersLayer"></g>
+        <g id="nodesLayer"></g>
+      </svg>
+
+      <div class="hud-legend">
+        <div class="legend-item"><span class="dot" style="background: #38bdf8;"></span> River (Source)</div>
+        <div class="legend-item"><span class="dot" style="background: #10b981;"></span> Protected Zone (Sink)</div>
+        <div class="legend-item"><span class="dot" style="background: #f43f5e;"></span> Flooded / Min-Cut Barrier</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const PRESETS = {
+      default: {
+        n: 6, source: 0, sink: 5,
+        edges: "0 1 16\n0 2 13\n1 2 10\n1 3 12\n2 4 14\n3 5 20\n4 5 4"
+      },
+      diamond: {
+        n: 4, source: 0, sink: 3,
+        edges: "0 1 10\n0 2 8\n1 2 5\n1 3 4\n2 3 9"
+      },
+      parallel: {
+        n: 5, source: 0, sink: 4,
+        edges: "0 1 7\n0 2 6\n1 3 5\n2 3 8\n3 4 9\n1 4 3"
+      }
+    };
+
+    let nodePositions = [];
+    let currentData = null;
+    let draggedNode = null;
+    let simPhase = "idle"; // idle | flooding | protected
+    let particles = [];
+    let animFrame = null;
+
+    function loadPreset(key) {
+      const p = PRESETS[key];
+      document.getElementById("nodeCount").value = p.n;
+      document.getElementById("sourceNode").value = p.source;
+      document.getElementById("sinkNode").value = p.sink;
+      document.getElementById("edgesInput").value = p.edges;
+      nodePositions = [];
+      applyNetwork();
+    }
+
+    function showError(msg) {
+      const box = document.getElementById("errorBox");
+      box.style.display = msg ? "block" : "none";
+      box.textContent = msg || "";
+    }
+
+    function parseInputs() {
+      const n = parseInt(document.getElementById("nodeCount").value, 10);
+      const source = parseInt(document.getElementById("sourceNode").value, 10);
+      const sink = parseInt(document.getElementById("sinkNode").value, 10);
+      const lines = document.getElementById("edgesInput").value.split("\n").map(l => l.trim()).filter(Boolean);
+
+      if (isNaN(n) || n < 2 || n > 20) throw new Error("Nodes N must be between 2 and 20.");
+      if (isNaN(source) || source < 0 || source >= n || isNaN(sink) || sink < 0 || sink >= n) {
+        throw new Error(`Source and Sink must be in [0, ${n - 1}].`);
+      }
+      if (source === sink) throw new Error("Source and Sink cannot be the same node.");
+
+      const edges = [];
+      lines.forEach((line, idx) => {
+        const parts = line.split(/\s+/);
+        if (parts.length !== 3) throw new Error(`Line ${idx + 1}: expected "<from> <to> <cost>".`);
+        const u = parseInt(parts[0], 10);
+        const v = parseInt(parts[1], 10);
+        const cost = parseInt(parts[2], 10);
+        if (isNaN(u) || isNaN(v) || isNaN(cost) || u < 0 || u >= n || v < 0 || v >= n || cost < 0) {
+          throw new Error(`Line ${idx + 1}: invalid node or negative cost.`);
+        }
+        edges.push({ u, v, cost });
+      });
+
+      return { n, source, sink, edges };
+    }
+
+    function bfs(residual, source, sink, parent) {
+      const n = residual.length;
+      const visited = new Array(n).fill(false);
+      const queue = [source];
+      visited[source] = true;
+      parent[source] = -1;
+      while (queue.length > 0) {
+        const u = queue.shift();
+        for (let v = 0; v < n; v++) {
+          if (!visited[v] && residual[u][v] > 0) {
+            parent[v] = u;
+            visited[v] = true;
+            if (v === sink) return true;
+            queue.push(v);
+          }
+        }
+      }
+      return false;
+    }
+
+    function solveMinCut(n, edges, source, sink) {
+      const originalCap = Array.from({ length: n }, () => new Array(n).fill(0));
+      const residual = Array.from({ length: n }, () => new Array(n).fill(0));
+      for (const e of edges) {
+        originalCap[e.u][e.v] += e.cost;
+        residual[e.u][e.v] += e.cost;
+      }
+
+      const parent = new Array(n).fill(-1);
+      let maxFlow = 0;
+      while (bfs(residual, source, sink, parent)) {
+        let pathFlow = Infinity;
+        for (let v = sink; v !== source; v = parent[v]) {
+          pathFlow = Math.min(pathFlow, residual[parent[v]][v]);
+        }
+        for (let v = sink; v !== source; v = parent[v]) {
+          const u = parent[v];
+          residual[u][v] -= pathFlow;
+          residual[v][u] += pathFlow;
+        }
+        maxFlow += pathFlow;
+      }
+
+      const reachable = new Array(n).fill(false);
+      const q = [source];
+      reachable[source] = true;
+      while (q.length > 0) {
+        const u = q.shift();
+        for (let v = 0; v < n; v++) {
+          if (!reachable[v] && residual[u][v] > 0) {
+            reachable[v] = true;
+            q.push(v);
+          }
+        }
+      }
+
+      const cutEdges = edges.filter(e => reachable[e.u] && !reachable[e.v] && originalCap[e.u][e.v] > 0);
+      return { n, source, sink, edges, maxFlow, cutEdges, reachable };
+    }
+
+    function initPositions(n) {
+      const svg = document.getElementById("graphSvg");
+      const w = svg.clientWidth || 760;
+      const h = svg.clientHeight || 540;
+      const cx = w / 2;
+      const cy = h / 2;
+      const rx = Math.min(w * 0.36, 280);
+      const ry = Math.min(h * 0.36, 210);
+      nodePositions = Array.from({ length: n }, (_, i) => {
+        const angle = (2 * Math.PI * i) / n - Math.PI;
+        return { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) };
+      });
+    }
+
+    function getCurvePoint(p1, p2, t) {
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const mx = (p1.x + p2.x) / 2 + nx * 20;
+      const my = (p1.y + p2.y) / 2 + ny * 20;
+      const x = (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * mx + t * t * p2.x;
+      const y = (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * my + t * t * p2.y;
+      return { x, y, mx, my };
+    }
+
+    function applyNetwork() {
+      try {
+        showError("");
+        const { n, source, sink, edges } = parseInputs();
+        currentData = solveMinCut(n, edges, source, sink);
+        if (nodePositions.length !== n) initPositions(n);
+        simPhase = "idle";
+        updateStatusUI();
+        renderStaticGraph();
+        spawnParticles();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function startFloodSimulation() {
+      if (!currentData) return;
+      simPhase = "flooding";
+      updateStatusUI();
+      renderStaticGraph();
+      spawnParticles();
+    }
+
+    function deployBarriers() {
+      if (!currentData) return;
+      simPhase = "protected";
+      updateStatusUI();
+      renderStaticGraph();
+      spawnParticles();
+    }
+
+    function updateStatusUI() {
+      const pill = document.getElementById("statusPill");
+      const text = document.getElementById("statusText");
+      const hud = document.getElementById("hudPhase");
+
+      pill.className = "status-pill";
+      if (simPhase === "idle") {
+        text.textContent = "Standby — Ready to simulate";
+        hud.textContent = "Phase: Standby";
+        document.getElementById("minCostVal").textContent = "—";
+        document.getElementById("barrierCountVal").textContent = "—";
+        document.getElementById("cutList").innerHTML = "";
+      } else if (simPhase === "flooding") {
+        pill.classList.add("flooding");
+        text.textContent = "ALERT: Protected Zone Flooding!";
+        hud.textContent = "Phase 1: Uncontrolled Flood Surge";
+      } else if (simPhase === "protected") {
+        pill.classList.add("protected");
+        text.textContent = "SAFE: Min-Cut Barriers Deployed";
+        hud.textContent = "Phase 2: Flood Blocked (Min-Cut Active)";
+        document.getElementById("minCostVal").textContent = currentData.maxFlow;
+        document.getElementById("barrierCountVal").textContent = currentData.cutEdges.length;
+
+        const list = document.getElementById("cutList");
+        list.innerHTML = "";
+        currentData.cutEdges.forEach(e => {
+          const li = document.createElement("li");
+          li.className = "cut-item";
+          li.innerHTML = `<span>Route ${e.u} → ${e.v}</span><span class="cost">Cost ${e.cost}</span>`;
+          list.appendChild(li);
+        });
+      }
+    }
+
+    function renderStaticGraph() {
+      const { n, source, sink, edges, cutEdges, reachable } = currentData;
+      const edgesLayer = document.getElementById("edgesLayer");
+      const barriersLayer = document.getElementById("barriersLayer");
+      const nodesLayer = document.getElementById("nodesLayer");
+      edgesLayer.innerHTML = "";
+      barriersLayer.innerHTML = "";
+      nodesLayer.innerHTML = "";
+
+      const cutSet = new Set(cutEdges.map(e => `${e.u}->${e.v}`));
+
+      for (const e of edges) {
+        const p1 = nodePositions[e.u];
+        const p2 = nodePositions[e.v];
+        const isCut = cutSet.has(`${e.u}->${e.v}`);
+        const { mx, my } = getCurvePoint(p1, p2, 0.5);
+
+        let stroke = "#334155";
+        let marker = "url(#arrow-dim)";
+        if (simPhase === "flooding") {
+          stroke = "#0284c7";
+          marker = "url(#arrow-water)";
+        } else if (simPhase === "protected") {
+          if (isCut) {
+            stroke = "#f43f5e";
+            marker = "url(#arrow-cut)";
+          } else if (reachable[e.u] && reachable[e.v]) {
+            stroke = "#0284c7";
+            marker = "url(#arrow-water)";
+          }
+        }
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", `M ${p1.x} ${p1.y} Q ${mx} ${my} ${p2.x} ${p2.y}`);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", stroke);
+        path.setAttribute("stroke-width", isCut && simPhase === "protected" ? "3" : "2");
+        if (isCut && simPhase === "protected") path.setAttribute("stroke-dasharray", "6 4");
+        path.setAttribute("marker-end", marker);
+        edgesLayer.appendChild(path);
+
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", mx);
+        label.setAttribute("y", my - 6);
+        label.setAttribute("text-anchor", "middle");
+        label.setAttribute("font-size", "11");
+        label.setAttribute("font-family", "ui-monospace, monospace");
+        label.setAttribute("fill", isCut && simPhase === "protected" ? "#fda4af" : "#94a3b8");
+        label.textContent = e.cost;
+        edgesLayer.appendChild(label);
+
+        if (isCut && simPhase === "protected") {
+          const mid = getCurvePoint(p1, p2, 0.5);
+          const gate = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          gate.setAttribute("x", mid.x - 10);
+          gate.setAttribute("y", mid.y - 10);
+          gate.setAttribute("width", "20");
+          gate.setAttribute("height", "20");
+          gate.setAttribute("rx", "4");
+          gate.setAttribute("fill", "#f43f5e");
+          gate.setAttribute("stroke", "#fff");
+          gate.setAttribute("stroke-width", "1.5");
+          barriersLayer.appendChild(gate);
+
+          const xText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          xText.setAttribute("x", mid.x);
+          xText.setAttribute("y", mid.y + 4);
+          xText.setAttribute("text-anchor", "middle");
+          xText.setAttribute("fill", "#fff");
+          xText.setAttribute("font-size", "11");
+          xText.setAttribute("font-weight", "800");
+          xText.textContent = "✕";
+          barriersLayer.appendChild(xText);
+        }
+      }
+
+      for (let i = 0; i < n; i++) {
+        const pos = nodePositions[i];
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("class", "node-group");
+        g.setAttribute("transform", `translate(${pos.x}, ${pos.y})`);
+
+        let fill = "#0f172a";
+        let stroke = "#475569";
+        if (i === source) {
+          fill = "#0284c7";
+          stroke = "#38bdf8";
+        } else if (i === sink) {
+          if (simPhase === "flooding") {
+            fill = "#be123c";
+            stroke = "#f43f5e";
+          } else {
+            fill = "#047857";
+            stroke = "#10b981";
+          }
+        }
+
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("r", "21");
+        circle.setAttribute("fill", fill);
+        circle.setAttribute("stroke", stroke);
+        circle.setAttribute("stroke-width", "2.5");
+        g.appendChild(circle);
+
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("text-anchor", "middle");
+        text.setAttribute("dy", "5");
+        text.setAttribute("fill", "#f8fafc");
+        text.setAttribute("font-size", "14");
+        text.setAttribute("font-weight", "700");
+        text.textContent = i;
+        g.appendChild(text);
+
+        g.addEventListener("mousedown", () => { draggedNode = i; });
+        nodesLayer.appendChild(g);
+      }
+    }
+
+    function spawnParticles() {
+      particles = [];
+      if (simPhase === "idle" || !currentData) return;
+      const cutSet = new Set(currentData.cutEdges.map(e => `${e.u}->${e.v}`));
+
+      for (const e of currentData.edges) {
+        const isCut = cutSet.has(`${e.u}->${e.v}`);
+        if (simPhase === "protected" && !currentData.reachable[e.u]) continue;
+        for (let k = 0; k < 3; k++) {
+          particles.push({
+            u: e.u,
+            v: e.v,
+            t: k / 3,
+            speed: 0.006 + Math.random() * 0.004,
+            blocked: simPhase === "protected" && isCut
+          });
+        }
+      }
+    }
+
+    function animate() {
+      const layer = document.getElementById("particlesLayer");
+      layer.innerHTML = "";
+
+      if (simPhase !== "idle" && currentData) {
+        for (const p of particles) {
+          p.t += p.speed;
+          const maxT = p.blocked ? 0.45 : 1.0;
+          if (p.t >= maxT) p.t = 0;
+
+          const p1 = nodePositions[p.u];
+          const p2 = nodePositions[p.v];
+          if (!p1 || !p2) continue;
+          const pt = getCurvePoint(p1, p2, p.t);
+
+          const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          dot.setAttribute("cx", pt.x);
+          dot.setAttribute("cy", pt.y);
+          dot.setAttribute("r", "4");
+          dot.setAttribute("fill", "#38bdf8");
+          dot.setAttribute("filter", "url(#glow-water)");
+          layer.appendChild(dot);
+        }
+      }
+      animFrame = requestAnimationFrame(animate);
+    }
+
+    const svgEl = document.getElementById("graphSvg");
+    svgEl.addEventListener("mousemove", (e) => {
+      if (draggedNode === null || !currentData) return;
+      const rect = svgEl.getBoundingClientRect();
+      nodePositions[draggedNode] = {
+        x: Math.max(30, Math.min(rect.width - 30, e.clientX - rect.left)),
+        y: Math.max(30, Math.min(rect.height - 30, e.clientY - rect.top))
+      };
+      renderStaticGraph();
+    });
+    window.addEventListener("mouseup", () => { draggedNode = null; });
+
+    loadPreset("default");
+    animate();
+  </script>
+</body>
+</html>

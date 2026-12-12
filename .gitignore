@@ -1,0 +1,4 @@
+*.class
+.DS_Store
+flood-barrier-ui/node_modules/
+flood-barrier-ui/dist/
